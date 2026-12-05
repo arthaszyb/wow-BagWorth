@@ -1,8 +1,10 @@
 -- BagWorth: sell to a vendor, or list on the auction house?
 -- For every bag slot:
 --   vendor   the vendor pays at least about as much: auction net (price minus the 5% cut) <= vendor x ratio,
+--            or all of them together would fetch less than cfg.minTotal on the auction house (not worth a listing),
 --            or the item can't be auctioned (bound) but a vendor buys it, or it is junk with no auction price
---   auction  the auction house pays clearly more (or vendors refuse it and it has an auction price)
+--   auction  the auction house pays clearly more AND the bag total is worth a listing
+--            (or vendors refuse it and it has an auction price)
 --   unknown  never priced, or never seen on sale
 --   none     nothing to do: vendors refuse it and it can't be auctioned, or you hid it
 -- The auction price is the last one known (Prices.lua keeps it until a newer one comes in).
@@ -36,12 +38,23 @@ function A.ForItem(itemID, count, bound, hasNoValue, quality)
         return r
     end
     r.ahNet = ah * (1 - AH_CUT)
+    A.Decide(r)
+    return r
+end
+
+-- Vendor or auction house, for an item with an auction price; depends on how many you have (r.count).
+-- r.why: "margin" (the auction house doesn't pay enough more), "small" (the whole lot is worth too little)
+function A.Decide(r)
+    if not r.ahNet then return end
+    local vendorEach = r.vendorEach or 0
+    r.why = nil
     if vendorEach > 0 and r.ahNet <= vendorEach * ns.cfg.ratio then
-        r.advice = "vendor"
+        r.advice, r.why = "vendor", "margin"
+    elseif vendorEach > 0 and r.ahNet * math.max(r.count or 1, 1) < (ns.cfg.minTotal or 0) then
+        r.advice, r.why = "vendor", "small"
     else
         r.advice = "auction"
     end
-    return r
 end
 
 local function byValue(a, b) return (a.total or 0) > (b.total or 0) end
@@ -59,6 +72,7 @@ function A.Compute()
     end
     local lists = { vendor = {}, auction = {}, unknown = {} }
     for _, t in pairs(byItem) do
+        A.Decide(t) -- now that the bag total is known
         if t.advice == "auction" then
             t.total = t.ahNet * t.count
         else

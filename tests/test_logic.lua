@@ -203,6 +203,8 @@ end
 local ev = eventFrame
 ev:Fire("ADDON_LOADED", "BagWorth")
 ns.cfg.autoQuery = false
+check(ns.cfg.minTotal == 10000, "default: list on the AH only when the bag total nets at least 1g")
+ns.cfg.minTotal = 0 -- most tests below use cheap items; the bag-total rule has its own section
 ev:Fire("PLAYER_LOGIN")
 check(postCall ~= nil and ns.Bags.tooltipHook == "postcall", "tooltip lines use the tooltip post-call hook")
 ns.DATA.vendorRefuses[6] = true -- item 6 plays Blinding Powder in these tests
@@ -244,6 +246,20 @@ check(linen.count == 25 and linen.total == 13 * 25, "linen total covers both sta
 check(math.abs(ns.Advice.byItem[2].total - 8000 * 0.95 * 10) < 0.01, "silk total = AH net x 10")
 ns.cfg.ratio = 1.0; ns.Refresh()
 check(advice(1) == "auction", "no margin required: 14.25c > 13c -> auction")
+-- Bag total: not worth a listing when everything you carry of it nets little
+ns.cfg.minTotal = 10000
+ns.Refresh()
+check(advice(1) == "vendor" and ns.Advice.byItem[1].why == "small",
+    "25 linen x 14.25c = 3s 56c < 1g -> vendor even with no margin required")
+check(advice(2) == "auction", "10 silk x 76s = 7g 60s >= 1g -> auction")
+check(advice(6) == "auction", "vendors refuse it -> auction however small the total")
+tooltipLines = {}
+postCall(GameTooltip, { id = 1 })
+check(table.concat(tooltipLines, "\n"):find("Sell to: vendor %(AH total under 1g 0s%)"), "tooltip says why: " .. table.concat(tooltipLines, " / "))
+ns.cfg.minTotal = 80000; ns.Refresh()
+check(advice(2) == "vendor", "threshold 8g: 7g 60s of silk -> vendor")
+ns.cfg.minTotal = 0; ns.Refresh()
+check(advice(1) == "auction" and advice(2) == "auction", "threshold off -> only the price margin counts")
 ns.cfg.ratio = 1.10; ns.Refresh()
 ev:Fire("AUCTION_HOUSE_CLOSED")
 
@@ -458,9 +474,24 @@ for _, f in ipairs({ adi, elv }) do
     f.GetFrameLevel = function() return 1 end
     allFrames[#allFrames + 1] = f
 end
+-- native ItemButton type (IsObjectType doesn't say Button), a frame that errors, a big bag frame
+local native = slotButton("blizzard", 0, 9)
+native.IsObjectType = function() return false end
+native.GetObjectType = function() return "ItemButton" end
+allFrames[#allFrames + 1] = native
+allFrames[#allFrames + 1] = { IsVisible = function() error("odd frame") end }
+local bagFrame = slotButton("blizzard", 0, 1)
+bagFrame.GetWidth = function() return 400 end
+allFrames[#allFrames + 1] = bagFrame
+check(ns.Bags.Discover() == 12, "native ItemButton found; an erroring frame and a whole bag frame skipped")
+table.remove(allFrames); table.remove(allFrames); table.remove(allFrames)
 check(ns.Bags.Discover() == 11, "AdiBags-style and ElvUI-style buttons found too")
 check(ns.Bags.ShowsSlot(adi, 0, 2), "icon matches the bag slot -> marked")
 check(not ns.Bags.ShowsSlot(elv, 0, 6), "icon shows another item (offline/other view) -> not marked")
+check(ns.Bags.Locate(elv, 0, 6) == nil, "icon matches no bag at that slot -> not marked")
+local combined = { GetBagID = function() return 3 end, GetID = function() return 2 end,
+                   icon = { GetTexture = function() return 111 end } }
+check(ns.Bags.Locate(combined, 3, 2) == 0, "button reports the wrong bag, its icon shows bag 0 slot 2 -> corrected")
 table.remove(allFrames); table.remove(allFrames)
 bag[2].iconFileID, bag[6].iconFileID = nil, nil
 ns.Bags.Discover()
@@ -492,6 +523,12 @@ ev:Fire("MERCHANT_CLOSED")
 ---------------------------------------------------------------------------
 ev:Fire("ADDON_ACTION_FORBIDDEN", "BagWorth", "UseContainerItem()")
 check(BagWorthDB.blocked and lastChat():find("blocked"), "blocked actions recorded and reported")
+SlashCmdList.BAGWORTH("debug")
+check(table.concat(chat, "\n"):find("bag slot buttons found: 9"), "/bw debug reports what it found")
+SlashCmdList.BAGWORTH("min 2.5")
+check(ns.cfg.minTotal == 25000 and lastChat():find("2g 50s"), "/bw min sets the bag-total threshold in gold")
+SlashCmdList.BAGWORTH("min 0")
+check(ns.cfg.minTotal == 0, "/bw min 0 turns it off")
 ns.UI.Show(); ns.UI.Refresh()
 check(true, "window builds")
 check(ns.Money(12345) == "1g 23s" and ns.Money(250) == "2s 50c" and ns.Money(7) == "7c", "money format")

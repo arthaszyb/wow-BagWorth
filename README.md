@@ -70,11 +70,14 @@ For each item type in your bags:
 
 | Advice | When |
 |---|---|
-| Sell to vendor (green, V) | what you'd get on the auction house (going rate minus the 5% cut) is not more than 10% above the vendor price; or the item is bound and a vendor buys it; or it is junk |
-| List on AH (blue, AH) | the auction house pays clearly more, or vendors won't buy it and someone is selling it |
+| Sell to vendor (green, NPC) | what you'd get on the auction house (going rate minus the 5% cut) is not more than 10% above the vendor price; or everything you carry of it would net less than 1g there; or the item is bound and a vendor buys it; or it is junk |
+| List on AH (blue, AH) | the auction house pays clearly more **and** all of it together nets at least 1g; or vendors won't buy it and someone is selling it |
 | No price yet | not checked yet, or nobody is selling it |
 
-The 10% margin is adjustable (it covers the deposit and the wait). The newest known price is used; the
+Both the 10% margin and the 1g bag total are adjustable in Settings (the total also with `/bw min <gold>`,
+`/bw min 0` turns it off); the tooltip says "vendor (AH total under 1g)" when the total decided it.
+The margin covers the deposit and the wait; the total keeps a few coppers' worth of mushrooms off the
+auction house. The newest known price is used; the
 tooltip shows its age once it is a day old. Records unseen for 30 days are dropped at login. Auctionator's
 price is copied in when it is newer than BagWorth's own.
 
@@ -93,7 +96,9 @@ right-click an item on the "Sell to vendor" tab to mark it as refused.
 
 `/bw` opens the window: Sell to vendor, List on AH, No price yet, Settings. Totals are at the bottom.
 `/bw scan` checks prices now (auction house open), `/bw check` shows which price sources work,
-`/bw reset` forgets the auction prices of this realm and faction.
+`/bw reset` forgets the auction prices of this realm and faction, `/bw min <gold>` sets the bag-total
+threshold, `/bw debug` reports how many bag slot buttons were found and colored (useful when slots stay
+uncolored).
 
 ## Safety and policy
 

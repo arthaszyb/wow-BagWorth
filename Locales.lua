@@ -26,6 +26,10 @@ L["/bw reset - forget auction prices for this realm and faction"] = "/bw reset �
 L["|cffff4040The game blocked an action: %s.|r Please report this line to the addon author."] = "|cffff4040游戏拦下了一次操作：%s。|r请把这行发给插件作者。"
 L["|cffff4040Saved data is too large and could not be saved.|r Run /bw reset."] = "|cffff4040存档太大，没能保存。|r请用 /bw reset 清空。"
 
+L["/bw min 1.5 - list on the AH only when all of an item nets at least 1.5g (0 = off)"] = "/bw min 1.5 —— 某物品全部拍卖到手不到 1.5 金就直接卖店（0 = 不限）"
+L["/bw debug - show why bag slots are or aren't colored"] = "/bw debug —— 查看背包格子为什么没染色"
+L["List on the auction house only when all of an item nets at least %s (0 = off)."] = "某物品全部拍卖到手至少 %s 才建议上拍卖行（0 = 不限）。"
+
 -- Prices
 L["just checked"] = "刚询价"
 L["saved"] = "记录"
@@ -52,6 +56,9 @@ L["none on sale"] = "无人在卖"
 L["vendor"] = "卖给商人"
 L["auction house"] = "上拍卖行"
 L["open the AH to check"] = "开拍卖行时询价"
+L["vendor (AH total under %s)"] = "卖给商人（拍卖总价不到%s）"
+L["Slot colors: %s. Frames walked: %d, bag slot buttons found: %d, colored: %d, icon mismatch: %d, nothing to mark: %d."] = "格子染色：%s。遍历框体 %d 个，找到背包格子按钮 %d 个，已染色 %d 个，图标对不上 %d 个，无需标记 %d 个。"
+L["Bag slots with items: %d (vendor %d, auction %d, no price %d, none %d)."] = "有物品的格子：%d（卖店 %d，上拍 %d，没价格 %d，无操作 %d）。"
 L["Sell to vendor: %d kinds, %s. Worth listing on the auction house: %d kinds, about %s."] = "直接卖店：%d 种，%s。值得上拍卖行：%d 种，约 %s。"
 L["%d kinds have no auction price yet; open the auction house to check them."] = "还有 %d 种没有拍卖价，打开拍卖行就会询价。"
 
@@ -93,6 +100,7 @@ L["won't buy"] = "不收"
 L["none listed"] = "没人卖"
 L["Add BagWorth lines to item tooltips"] = "物品提示里显示价值"
 L["AH is worth it when its net beats vendor by"] = "拍卖行到手比卖店多出这个比例才算值得"
+L["...and all of it together nets at least"] = "并且包里这件物品全部拍卖到手至少"
 L["Check prices when the auction house opens"] = "打开拍卖行时自动询价"
 L["Read Auctionator prices"] = "读取 Auctionator 的价格"
 L["Learn what vendors buy from my sales"] = "从我的卖店记录学习商人收不收"
