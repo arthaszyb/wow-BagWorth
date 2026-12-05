@@ -31,7 +31,7 @@ Shows what everything in your bags is worth and marks what to sell to a vendor a
 
 **Smart about the auction house**
 
-- Recommends the auction house only when it pays at least 10% more than the vendor after the cut (adjustable).
+- Recommends the auction house only when it pays at least 10% more than the vendor after the cut and everything you carry of it nets at least 1g (both adjustable).
 - Reads Auctionator's prices too, if installed.
 - Never scans the whole auction house.
 
@@ -44,7 +44,7 @@ Shows what everything in your bags is worth and marks what to sell to a vendor a
 
 **Languages**: English and Simplified Chinese, following the game language.
 
-**Commands**: `/bw` (window), `/bw scan` (check prices now), `/bw check` (price sources), `/bw reset` (forget prices).
+**Commands**: `/bw` (window), `/bw scan` (check prices now), `/bw check` (price sources), `/bw reset` (forget prices), `/bw min <gold>` (bag-total threshold), `/bw debug` (slot coloring report).
 
 Source code and tests: https://github.com/arthaszyb/wow-BagWorth
 
@@ -61,6 +61,12 @@ Upload from `media/`:
 Replace these with in-game screenshots when available (crop out chat and other players' names).
 
 Project avatar: `media/logo-400.png` (400x400).
+
+## Changelog for 1.3.0
+
+- Bag total: the auction house is recommended only when everything you carry of an item nets at least 1g there; otherwise it goes to the vendor. Adjustable in Settings (off, 10s to 100g) or with `/bw min <gold>`.
+- Slot coloring is more robust: Blizzard's bag windows are read directly, native item buttons are recognized, one odd frame can no longer stop the search, and a button that reports the wrong bag is matched by its icon.
+- `/bw debug` reports how many bag slot buttons were found and colored.
 
 ## Changelog for 1.2.0
 

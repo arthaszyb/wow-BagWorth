@@ -100,27 +100,96 @@ local function showsSlot(f, bag, slot)
     if type(icon) == "number" and type(info.iconFileID) == "number" then return icon == info.iconFileID end
     return true -- a texture path can't be compared with a file ID; trust the bag/slot
 end
+
+-- Some bag views report the wrong bag for a button (for example the bag frame's ID in a combined view).
+-- When the icon doesn't match the reported bag, look for the bag whose item at that slot it does show.
+local function locate(f, bag, slot)
+    if showsSlot(f, bag, slot) then return bag end
+    local icon = shownIcon(f)
+    if type(icon) ~= "number" then return nil end
+    local hit, hitItem
+    for _, b in ipairs(BAGS) do
+        local info = b ~= bag and C_Container.GetContainerItemInfo(b, slot)
+        if info and info.iconFileID == icon then
+            if hit and hitItem ~= info.itemID then return nil end -- two different items look alike: don't guess
+            hit, hitItem = hit or b, info.itemID
+        end
+    end
+    return hit
+end
+B.Locate = locate
 B.ShowsSlot = showsSlot
 
 local buttons, lastScan = {}, -100
+B.diag = {}
+
+local SLOT_TYPES = { Button = true, ItemButton = true, CheckButton = true }
+local function isSlotType(f)
+    if type(f.GetObjectType) == "function" then
+        local ok, t = pcall(f.GetObjectType, f)
+        if ok and SLOT_TYPES[t] then return true end
+    end
+    if type(f.IsObjectType) == "function" then
+        for t in pairs(SLOT_TYPES) do
+            local ok, yes = pcall(f.IsObjectType, f, t)
+            if ok and yes then return true end
+        end
+    end
+    return false
+end
+
+-- A visible bag slot button? Returns bag, slot. Never raises: one odd frame must not stop the scan.
+local function asSlotButton(f)
+    local ok, bag, slot = pcall(function()
+        if type(f) ~= "table" then return nil end
+        if f.IsForbidden and f:IsForbidden() then return nil end
+        if not f:IsVisible() or not isSlotType(f) then return nil end
+        local b, s = bagAndSlot(f)
+        if not b then return nil end
+        -- a slot button is small; this keeps whole bag frames (which also answer GetBagID/GetID) out
+        if type(f.GetWidth) == "function" then
+            local w = f:GetWidth()
+            if type(w) == "number" and w > 80 then return nil end
+        end
+        return b, s
+    end)
+    if ok then return bag, slot end
+    return nil
+end
+
+-- Blizzard's own bag windows, read directly (in case walking all frames misses them)
+local function blizzardButtons(add)
+    local containers = { _G.ContainerFrameCombinedBags }
+    for i = 1, 13 do containers[#containers + 1] = _G["ContainerFrame" .. i] end
+    for _, c in ipairs(containers) do
+        if type(c) == "table" and type(c.GetChildren) == "function" then
+            local ok, list = pcall(function() return { c:GetChildren() } end)
+            if ok then for _, child in ipairs(list) do add(child) end end
+            local items = rawget(c, "Items")
+            if type(items) == "table" then for _, child in ipairs(items) do add(child) end end
+        end
+    end
+end
 
 -- Walk all frames once and keep the visible bag slot buttons. Throttled by the caller.
 function B.Discover()
     lastScan = GetTime()
-    local found = {}
-    local f = EnumerateFrames()
-    while f do
-        local ok, usable = pcall(function()
-            if f.IsForbidden and f:IsForbidden() then return false end
-            return f:IsVisible() and f:IsObjectType("Button")
-        end)
-        if ok and usable then
-            local bag, slot = bagAndSlot(f)
-            if bag then found[#found + 1] = { frame = f, bag = bag, slot = slot } end
-        end
-        f = EnumerateFrames(f)
+    local found, seen, walked = {}, {}, 0
+    local function add(f)
+        if seen[f] then return end
+        seen[f] = true
+        local bag, slot = asSlotButton(f)
+        if bag then found[#found + 1] = { frame = f, bag = bag, slot = slot } end
+    end
+    pcall(blizzardButtons, add)
+    local ok, f = pcall(EnumerateFrames)
+    while ok and f do
+        walked = walked + 1
+        add(f)
+        ok, f = pcall(EnumerateFrames, f)
     end
     buttons = found
+    B.diag.walked, B.diag.found = walked, #found
     return #found
 end
 
@@ -175,26 +244,38 @@ end
 
 function B.Paint()
     used = 0
+    local skipped, noAdvice = 0, 0
     if ns.cfg.tint then
         for _, b in ipairs(buttons) do
-            local r = ns.Advice.bySlot[b.bag .. ":" .. b.slot]
-            local c = r and COLORS[r.advice]
-            if c and b.frame:IsVisible() and showsSlot(b.frame, b.bag, b.slot) then
-                local f = acquire()
-                f:ClearAllPoints()
-                f:SetAllPoints(b.frame)
-                f:SetFrameStrata(b.frame:GetFrameStrata())
-                f:SetFrameLevel(b.frame:GetFrameLevel() + 5)
-                f.fill:SetColorTexture(c[1], c[2], c[3], 0.35)
-                for _, e in ipairs(f.edges) do e:SetColorTexture(c[1], c[2], c[3], 1) end
-                f.label:SetText(LABEL[r.advice])
-                f.label:SetTextColor(1, 1, 1)
-                f:Show()
+            local ok, visible = pcall(b.frame.IsVisible, b.frame)
+            local bag = ok and visible and locate(b.frame, b.bag, b.slot)
+            if not bag then
+                if ok and visible then skipped = skipped + 1 end
+            else
+                local r = ns.Advice.bySlot[bag .. ":" .. b.slot]
+                local c = r and COLORS[r.advice]
+                if not c then
+                    noAdvice = noAdvice + 1
+                else
+                    local f = acquire()
+                    f:ClearAllPoints()
+                    f:SetAllPoints(b.frame)
+                    local okS, strata = pcall(b.frame.GetFrameStrata, b.frame)
+                    local okL, level = pcall(b.frame.GetFrameLevel, b.frame)
+                    f:SetFrameStrata(okS and type(strata) == "string" and strata or "HIGH")
+                    f:SetFrameLevel(math.min(9000, (okL and type(level) == "number" and level or 50) + 5))
+                    f.fill:SetColorTexture(c[1], c[2], c[3], 0.35)
+                    for _, e in ipairs(f.edges) do e:SetColorTexture(c[1], c[2], c[3], 1) end
+                    f.label:SetText(LABEL[r.advice])
+                    f.label:SetTextColor(1, 1, 1)
+                    f:Show()
+                end
             end
         end
     end
     for i = used + 1, #pool do pool[i]:Hide() end
     B.painted = used
+    B.diag.skipped, B.diag.noAdvice = skipped, noAdvice
 end
 
 -- Bags open, close, page and get rearranged by bag addons: check twice a second (cheap), and look
@@ -240,7 +321,9 @@ function B.TooltipLines(itemID)
         lines[2] = { L["Auction"], text, WHITE }
     end
     -- (c) where to sell
-    if r.advice == "vendor" then
+    if r.advice == "vendor" and r.why == "small" then
+        lines[3] = { L["Sell to"], string.format(L["vendor (AH total under %s)"], ns.Money(ns.cfg.minTotal)), GREEN }
+    elseif r.advice == "vendor" then
         lines[3] = { L["Sell to"], L["vendor"], GREEN }
     elseif r.advice == "auction" then
         lines[3] = { L["Sell to"], L["auction house"], BLUE }
@@ -292,6 +375,31 @@ function B.Report()
         vN, ns.Money(vSum), aN, ns.Money(aSum)))
     if uN > 0 then
         ns.Print(string.format(L["%d kinds have no auction price yet; open the auction house to check them."], uN))
+    end
+end
+
+-- /bw debug: why slots are or aren't colored
+function B.DebugReport()
+    B.Discover()
+    B.Paint()
+    local d = B.diag
+    local slots, byAdvice = 0, {}
+    for _, r in pairs(ns.Advice.bySlot) do slots = slots + 1; byAdvice[r.advice] = (byAdvice[r.advice] or 0) + 1 end
+    ns.Print(string.format(L["Slot colors: %s. Frames walked: %d, bag slot buttons found: %d, colored: %d, icon mismatch: %d, nothing to mark: %d."],
+        ns.cfg.tint and L["On"] or L["Off"], d.walked or 0, d.found or 0, B.painted or 0, d.skipped or 0, d.noAdvice or 0))
+    ns.Print(string.format(L["Bag slots with items: %d (vendor %d, auction %d, no price %d, none %d)."], slots,
+        byAdvice.vendor or 0, byAdvice.auction or 0, byAdvice.unknown or 0, byAdvice.none or 0))
+    for i = 1, math.min(3, #buttons) do
+        local b = buttons[i]
+        local okN, name = pcall(b.frame.GetName, b.frame)
+        local okT, otype = pcall(b.frame.GetObjectType, b.frame)
+        local okS, strata = pcall(b.frame.GetFrameStrata, b.frame)
+        local okL, level = pcall(b.frame.GetFrameLevel, b.frame)
+        local icon = shownIcon(b.frame)
+        local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
+        ns.Print(string.format("  %s [%s] bag %d slot %d, %s/%s, icon %s vs %s", tostring(okN and name or "?"),
+            tostring(okT and otype or "?"), b.bag, b.slot, tostring(okS and strata or "?"), tostring(okL and level or "?"),
+            tostring(icon), tostring(info and info.iconFileID)))
     end
 end
 

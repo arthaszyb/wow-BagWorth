@@ -147,11 +147,16 @@ end
 -- Settings
 ---------------------------------------------------------------------------
 local function pct(v) return string.format("%d%%", v * 100 + 0.5) end
+-- Bag-total thresholds offered in settings (copper): off, 10s .. 100g
+local MIN_TOTALS = { 0, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000 }
 local SETTINGS = {
     { label = L["Color bag slots"], toggle = true, get = function(c) return c.tint end, set = function(c, v) c.tint = v end },
     { label = L["Add BagWorth lines to item tooltips"], toggle = true, get = function(c) return c.tooltip end, set = function(c, v) c.tooltip = v end },
     { label = L["AH is worth it when its net beats vendor by"], get = function(c) return c.ratio end,
       set = function(c, v) c.ratio = v end, step = 0.05, min = 1.0, max = 2.0, fmt = function(v) return "+" .. pct(v - 1) end },
+    { label = L["...and all of it together nets at least"], get = function(c) return c.minTotal end,
+      set = function(c, v) c.minTotal = v end, choices = MIN_TOTALS,
+      fmt = function(v) return v > 0 and ns.Money(v) or L["Off"] end },
     { label = L["Check prices when the auction house opens"], toggle = true, get = function(c) return c.autoQuery end, set = function(c, v) c.autoQuery = v end },
     { label = L["Read Auctionator prices"], toggle = true, get = function(c) return c.useAuctionator end, set = function(c, v) c.useAuctionator = v end },
     { label = L["Learn what vendors buy from my sales"], toggle = true, get = function(c) return c.learnVendor end, set = function(c, v) c.learnVendor = v end },
@@ -185,8 +190,20 @@ local function buildSettings()
             minus:SetPoint("LEFT", 340, 0)
             plus:SetPoint("LEFT", 475, 0)
             local function step(dir)
-                local v = s.get(ns.cfg) + dir * s.step
-                v = math.max(s.min, math.min(s.max, math.floor(v / s.step + 0.5) * s.step))
+                local v
+                if s.choices then
+                    -- the next offered value above or below the current one
+                    local cur, list = s.get(ns.cfg) or 0, s.choices
+                    v = cur
+                    if dir > 0 then
+                        for _, c in ipairs(list) do if c > cur then v = c; break end end
+                    else
+                        for i = #list, 1, -1 do if list[i] < cur then v = list[i]; break end end
+                    end
+                else
+                    v = s.get(ns.cfg) + dir * s.step
+                    v = math.max(s.min, math.min(s.max, math.floor(v / s.step + 0.5) * s.step))
+                end
                 apply(v)
             end
             minus:SetScript("OnClick", function() step(-1) end)

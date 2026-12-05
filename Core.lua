@@ -3,12 +3,13 @@
 -- anything, never buys, sells or posts.
 local ADDON, ns = ...
 local L = ns.L
-ns.VERSION = "1.2.0"
+ns.VERSION = "1.3.0"
 
 local DEFAULTS = {
     autoQuery = true,       -- query bag item prices when the auction house opens
     useAuctionator = true,  -- also read prices Auctionator already has
     ratio = 1.10,           -- recommend the auction house only if its net (after the 5% cut) beats vendor x ratio
+    minTotal = 10000,       -- ...and only if everything you carry of it nets at least this much there (copper; 0 = off)
     tint = true,            -- color bag slots by advice
     tooltip = true,         -- add a BagWorth line to item tooltips
     merchantReport = true,  -- one chat line when a merchant opens
@@ -106,6 +107,16 @@ SlashCmdList.BAGWORTH = function(msg)
         ns.Query.Start()
     elseif cmd == "check" then
         ns.Prices.Check()
+    elseif cmd == "debug" then
+        ns.Bags.DebugReport()
+    elseif cmd == "min" then
+        local g = tonumber((msg or ""):match("^%s*%S+%s+([%d%.]+)"))
+        if g then
+            ns.cfg.minTotal = math.floor(g * 10000 + 0.5)
+            ns.Refresh()
+        end
+        ns.Print(string.format(L["List on the auction house only when all of an item nets at least %s (0 = off)."],
+            ns.Money(ns.cfg.minTotal or 0)))
     elseif cmd == "reset" then
         local _, key = ns.Realm()
         BagWorthDB.realms[key] = nil
@@ -116,6 +127,8 @@ SlashCmdList.BAGWORTH = function(msg)
         ns.Print(L["/bw scan - price your bags now (auction house must be open)"])
         ns.Print(L["/bw check - show which price sources work"])
         ns.Print(L["/bw reset - forget auction prices for this realm and faction"])
+        ns.Print(L["/bw min 1.5 - list on the AH only when all of an item nets at least 1.5g (0 = off)"])
+        ns.Print(L["/bw debug - show why bag slots are or aren't colored"])
     end
 end
 
